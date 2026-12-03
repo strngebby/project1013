@@ -1,13 +1,15 @@
+# Name : Youssef Elshazly (Team MB01)
+# Last Modified : 3 Dec 2026
+# version : 1
+# Description : SS1 Approach Height Detection subsystem, standalone version.
+#   US1 and US2 measure vehicle heights from above the road. An over-height vehicle
+#   at US1 prints an alert and runs TL1, and at US2 runs TL2 (and TL1 if US1 missed it).
+#   Spec features: 1.R1, 1.R2, 1.R3, 1.R4 (required features only).
+#   Run with: python SS1.py, stop with Ctrl+C.
+
 from pymata4 import pymata4
 import time
 
-
-"""
-TODO : 
-    - Replace Pins with actual number 
-    - test the code 
-    - final checks with AI
-"""
 
 # sensor pins (placeholders until the circuit diagram is done)
 us1TriggerPin = 2
@@ -26,11 +28,16 @@ tl2Pins = [9, 10, 11]
 
 
 # yellow 1 s, red 30 s, then green (1.R2, 1.R3)
-lightSequence = [("yellow", 1), ("red", 10), ("green", None)]
+lightSequence = [("yellow", 1), ("red", 30), ("green", None)]
 
 
-# ask for the height limit, blank input = 4.0 m (1.R4)
+# height limit used when the user just presses Enter (1.R4)
 defaultHeightLimit = 4.0
+
+
+# Asks the user for the over-height limit until a usable number is entered (1.R4).
+# Parameters: none
+# Returns: heightLimit (float): the limit in metres, 4.0 if the user just presses Enter
 def get_height_limit():
     while True:
         heightInput = input("Enter the height limit in metres (blank = 4.0): ").strip()
@@ -46,12 +53,18 @@ def get_height_limit():
         print("Please enter a number greater than 0")
 
 
-# start a timer that lasts duration seconds
+# Starts a non-blocking timer.
+# Parameters: duration (float): seconds the timer lasts
+#             now (float): the current time from time.time()
+# Returns: dict: {"startTime": now, "duration": duration}
 def start_timer(duration, now):
     return {"startTime": now, "duration": duration}
 
 
-# check if a timer has finished
+# Checks if a timer has finished.
+# Parameters: timer (dict or None): a timer from start_timer, None means no timer
+#             now (float): the current time from time.time()
+# Returns: bool: True once duration seconds have passed, False otherwise or if timer is None
 def timer_done(timer, now):
     if timer is None:
         return False
@@ -61,20 +74,30 @@ def timer_done(timer, now):
         return False
 
 
-# make a light sequence that starts on startColour
+# Makes an empty light sequence for one traffic light.
+# Parameters: lightName (str): "tl1" or "tl2"
+#             startColour (str): the colour the light starts on
+# Returns: dict: lightName, colour, steps, stepIndex and timer
 def create_light_sequence(lightName, startColour):
     return {"lightName": lightName, "colour": startColour, "steps": [],
             "stepIndex": 0, "timer": None}
 
 
-# start a new list of (colour, seconds) steps
+# Starts (or restarts) a list of (colour, seconds) steps from the first step.
+# Parameters: sequence (dict): a sequence from create_light_sequence
+#             steps (list): (colour, seconds) pairs, seconds None means hold the colour
+#             now (float): the current time from time.time()
+# Returns: None
 def start_light_sequence(sequence, steps, now):
     sequence["steps"] = steps
     sequence["stepIndex"] = 0
     enter_step(sequence, now)
 
 
-# show the current step's colour and start its timer
+# Shows the current step's colour and starts its timer.
+# Parameters: sequence (dict): the light sequence
+#             now (float): the current time from time.time()
+# Returns: None
 def enter_step(sequence, now):
     step = sequence["steps"][sequence["stepIndex"]]
     colour = step[0]
@@ -86,7 +109,11 @@ def enter_step(sequence, now):
         sequence["timer"] = start_timer(seconds, now)
 
 
-# move to the next step when its time is up and update the outputs
+# Moves a sequence to its next step when the current step's time is up.
+# Parameters: sequence (dict): the light sequence
+#             now (float): the current time from time.time()
+#             outputs (dict): the light's output names dictionary
+# Returns: bool: True only on the pass where the colour changed
 def update_light_sequence(sequence, now, outputs):
     stepChanged = False
     if timer_done(sequence["timer"], now):
@@ -100,7 +127,9 @@ def update_light_sequence(sequence, now, outputs):
     return stepChanged
 
 
-# make an outputs dictionary with every output off
+# Makes an outputs dictionary with every output off.
+# Parameters: outputNames (list): output names, e.g. ["tl1Red", "tl1Yellow", "tl1Green"]
+# Returns: dict: each name mapped to 0
 def create_outputs(outputNames):
     outputs = {}
     for name in outputNames:
@@ -108,14 +137,21 @@ def create_outputs(outputNames):
     return outputs
 
 
-# list the output names of one light, e.g. tl1Red, tl1Yellow, tl1Green
+# Lists the output names of one light.
+# Parameters: lightName (str): e.g. "tl1"
+#             hasYellow (bool): False for a red/green light
+# Returns: list: e.g. ["tl1Red", "tl1Yellow", "tl1Green"]
 def light_output_names(lightName, hasYellow = True):
     if hasYellow:
         return [lightName + "Red", lightName + "Yellow", lightName + "Green"]
     return [lightName + "Red", lightName + "Green"]
 
 
-# record one colour of a light as on and the others as off
+# Records one colour of a light as on and the others as off.
+# Parameters: outputs (dict): the outputs dictionary
+#             lightName (str): e.g. "tl1"
+#             colour (str): "red", "yellow" or "green"
+# Returns: None
 def set_output_light(outputs, lightName, colour):
     for lamp in ("Red", "Yellow", "Green"):
         outputName = lightName + lamp
@@ -126,12 +162,21 @@ def set_output_light(outputs, lightName, colour):
                 outputs[outputName] = 0
 
 
-# set up one ultrasonic sensor
+# Sets up one ultrasonic sensor so the Arduino measures it in the background.
+# Parameters: board (Pymata4): the connected board
+#             triggerPin (int): the sensor's trigger pin
+#             echoPin (int): the sensor's echo pin
+# Returns: None
 def setup_sonar(board, triggerPin, echoPin):
     board.set_pin_mode_sonar(triggerPin, echoPin)
 
 
-# read the sensor and return the vehicle height in metres
+# Reads a downward-facing sensor and works out the real vehicle height under it.
+# Parameters: board (Pymata4): the connected board
+#             triggerPin (int): the sensor's trigger pin
+#             mountHeightCm (float): sensor height above the model road in cm
+#             modelScale (float): real cm per model cm
+# Returns: float: vehicle height in metres, 0.0 for no reading or an empty road
 def read_vehicle_height(board, triggerPin, mountHeightCm, modelScale):
     distanceCm = board.sonar_read(triggerPin)[0]
     if distanceCm is None:
@@ -144,12 +189,18 @@ def read_vehicle_height(board, triggerPin, mountHeightCm, modelScale):
         return (mountHeightCm - distanceCm) * modelScale / 100.0
 
 
-# return the current date and time as text
+# Gets the current date and time for the 1.R1 alert.
+# Parameters: none
+# Returns: str: e.g. "2026-12-03 11:21:57"
 def timestamp():
     return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
-# turn on one colour of a light, turn the other two off
+# Turns on one colour of a traffic light and turns the other two off.
+# Parameters: board (Pymata4): the connected board
+#             lightPins (list): the light's [red, yellow, green] pins
+#             colour (str): "red", "yellow" or "green"
+# Returns: None
 def set_light(board, lightPins, colour):
     colourIndex = {"red": 0, "yellow": 1, "green": 2}[colour]
     for index in range(3):
@@ -159,7 +210,9 @@ def set_light(board, lightPins, colour):
             board.digital_write(lightPins[index], 0)
 
 
-# set light pins as outputs and start both lights on green
+# Sets the TL1 and TL2 pins as outputs and starts both lights on green.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def setup_lights(board):
     for pin in tl1Pins + tl2Pins:
         board.set_pin_mode_digital_output(pin)
@@ -167,19 +220,25 @@ def setup_lights(board):
     set_light(board, tl2Pins, "green")
 
 
-# set up US1 and US2 as ultrasonic sensors
+# Sets up US1 and US2 as ultrasonic sensors.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def setup_sensors(board):
     setup_sonar(board, us1TriggerPin, us1EchoPin)
     setup_sonar(board, us2TriggerPin, us2EchoPin)
 
 
-# turn every light pin off
+# Turns every light pin off, used before the board shuts down.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def turn_off_lights(board):
     for pin in tl1Pins + tl2Pins:
         board.digital_write(pin, 0)
 
 
-# set up everything, run the loop, and shut down safely on Ctrl+C
+# Asks for the height limit, connects, runs the detection loop and shuts down safely on Ctrl+C.
+# Parameters: none
+# Returns: None
 def main():
     # Ctrl+C at the prompt exits cleanly, nothing is connected yet
     try:
@@ -219,7 +278,8 @@ def main():
                 us1Over = True
             else:
                 us1Over = False
-            if us1Over and not us1WasOver:
+            # only count a new vehicle while TL1 is green, so sensor flicker can't restart the red
+            if us1Over and not us1WasOver and tl1Sequence["colour"] == "green":
                 print(f"Over-height vehicle at US1: {us1Height:.2f} m at {timestamp()}")
                 start_light_sequence(tl1Sequence, lightSequence, now)
                 set_light(board, tl1Pins, tl1Sequence["colour"])

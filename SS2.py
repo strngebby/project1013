@@ -1,3 +1,12 @@
+# Name : Youssef Elshazly (Team MB01)
+# Last Modified : 3 Dec 2026
+# version : 1
+# Description : SS2 Tunnel Ave Control subsystem, standalone version.
+#   TL4 and TL5 run a 20-10 second cycle, and PB1/PB2 start a pedestrian crossing
+#   with PL1/PL2 green, then flashing red, then TL4 green again.
+#   Spec features: 2.R1, 2.R2, 2.R3 (required features only).
+#   Run with: python SS2.py, stop with Ctrl+C.
+
 from pymata4 import pymata4
 import time
 
@@ -7,11 +16,11 @@ tl4Pins = [13, 12, 11]
 tl5Pins = [10, 9, 8]
 
 # pedestrian light pins as [red, green], PL1 and PL2 share them because they always match (placeholders)
-plPins = [2 ,3]
+plPins = [5 ,4]
 
 # push button pins (placeholders), each button is wired between its pin and GND
-pb1Pin = 5
-pb2Pin = 4
+pb1Pin = 7
+pb2Pin = 6
 
 # seconds for TL4 green, TL4 yellow, TL5 green, TL5 yellow (2.R3)
 # one full cycle is 20 + 3 + 10 + 3 = 36 s
@@ -33,7 +42,9 @@ plFlashTime = 2
 plFlashGap = 0.25
 
 
-# set the lights as outputs and the buttons as inputs
+# Sets the light pins as outputs and the buttons as pull-up inputs.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def setup_pins(board):
     # joining the three lists gives all eight light pins in one loop
     for pin in tl4Pins + tl5Pins + plPins:
@@ -43,7 +54,12 @@ def setup_pins(board):
     board.set_pin_mode_digital_input_pullup(pb2Pin)
 
 
-# turn on one colour of a traffic light, turn the other two off
+# Turns on one colour of a traffic light and turns the other two off.
+# Position 0 is always red, 1 yellow and 2 green, so one function drives both lights.
+# Parameters: board (Pymata4): the connected board
+#             lightPins (list): the light's [red, yellow, green] pins
+#             colour (str): "red", "yellow" or "green"
+# Returns: None
 def set_light(board, lightPins, colour):
     # change the colour word into its position in lightPins
     colourIndex = {"red": 0, "yellow": 1, "green": 2}[colour]
@@ -55,7 +71,10 @@ def set_light(board, lightPins, colour):
             board.digital_write(lightPins[index], 0)
 
 
-# turn the pedestrian lights red, green or off, off is the dark half of a flash
+# Sets the pedestrian lights PL1/PL2, which always show the same colour.
+# Parameters: board (Pymata4): the connected board
+#             colour (str): "red", "green" or "off" (off is the dark half of a flash)
+# Returns: None
 def set_pl(board, colour):
     if colour == "red":
         board.digital_write(plPins[0], 1)
@@ -68,26 +87,35 @@ def set_pl(board, colour):
         board.digital_write(plPins[1], 0)
 
 
-# start with TL4 green, TL5 red and the pedestrian lights red
+# Shows the starting lights: TL4 green, TL5 red and the pedestrian lights red.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def set_starting_lights(board):
     set_light(board, tl4Pins, "green")
     set_light(board, tl5Pins, "red")
     set_pl(board, "red")
 
 
-# set TL4 and TL5 to the colours of one cycle step, step is 0 to 3
+# Sets TL4 and TL5 to the colours of one cycle step (2.R3).
+# Parameters: board (Pymata4): the connected board
+#             step (int): the cycle step, 0 to 3
+# Returns: None
 def set_cycle_lights(board, step):
     set_light(board, tl4Pins, tl4Colours[step])
     set_light(board, tl5Pins, tl5Colours[step])
 
 
-# turn every light pin off before the board shuts down
+# Turns every light pin off, used before the board shuts down.
+# Parameters: board (Pymata4): the connected board
+# Returns: None
 def turn_off_lights(board):
     for pin in tl4Pins + tl5Pins + plPins:
         board.digital_write(pin, 0)
 
 
-# set up everything, run the loop, and shut down safely on Ctrl+C
+# Connects, runs the light cycle and pedestrian crossing loop, and shuts down safely on Ctrl+C.
+# Parameters: none
+# Returns: None
 def main():
     # stop with a clear message if no Arduino is found or Ctrl+C is pressed while connecting
     try:
