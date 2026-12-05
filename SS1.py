@@ -219,7 +219,8 @@ def main():
                 us1Over = True
             else:
                 us1Over = False
-            if us1Over and not us1WasOver:
+            # only count a new vehicle while TL1 is green, so sensor flicker can't restart the red
+            if us1Over and not us1WasOver and tl1Sequence["colour"] == "green":
                 print(f"Over-height vehicle at US1: {us1Height:.2f} m at {timestamp()}")
                 start_light_sequence(tl1Sequence, lightSequence, now)
                 set_light(board, tl1Pins, tl1Sequence["colour"])
